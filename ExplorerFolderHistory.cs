@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -16,7 +17,7 @@ internal sealed class ExplorerFolderHistory : IDisposable
     private static readonly Guid TopLevelBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
     private static readonly Guid ShellBrowser = typeof(IShellBrowser).GUID;
 
-    private readonly List<string> visits = new List<string>(MenuCapacity);
+    private readonly List<RecentFolder> visits = new List<RecentFolder>(MenuCapacity);
     private readonly StringBuilder className = new StringBuilder(32);
     private volatile string[] snapshot = Array.Empty<string>();
     private volatile bool stopping;
@@ -24,6 +25,7 @@ internal sealed class ExplorerFolderHistory : IDisposable
     private string pendingPath;
     private long pendingSince;
     private long lastObservation;
+    private bool pendingRecorded;
 
     public ExplorerFolderHistory()
     {
@@ -83,16 +85,13 @@ internal sealed class ExplorerFolderHistory : IDisposable
 
     private void RefreshSnapshot()
     {
-        var result = new List<string>(MenuCapacity);
-        foreach (string path in visits)
-        {
-            if (Directory.Exists(path))
-            {
-                result.Add(path);
-            }
-        }
-
-        snapshot = RecentFolderProvider.GetRecentFolders(MenuCapacity, result).ToArray();
+        snapshot = visits.Where(visit => Directory.Exists(visit.Path))
+            .Concat(RecentFolderProvider.GetRecentFolders(MenuCapacity))
+            .OrderByDescending(folder => folder.SeenAtUtc)
+            .Select(folder => folder.Path)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MenuCapacity)
+            .ToArray();
     }
 
     private bool Observe()
@@ -104,17 +103,18 @@ internal sealed class ExplorerFolderHistory : IDisposable
         {
             pendingPath = path;
             pendingSince = now;
+            pendingRecorded = false;
         }
         lastObservation = now;
 
-        if (path == null || now - pendingSince < DwellMilliseconds ||
-            (visits.Count > 0 && string.Equals(visits[0], path, StringComparison.OrdinalIgnoreCase)))
+        if (path == null || pendingRecorded || now - pendingSince < DwellMilliseconds)
         {
             return false;
         }
 
-        visits.RemoveAll(visit => string.Equals(visit, path, StringComparison.OrdinalIgnoreCase));
-        visits.Insert(0, path);
+        pendingRecorded = true;
+        visits.RemoveAll(visit => string.Equals(visit.Path, path, StringComparison.OrdinalIgnoreCase));
+        visits.Insert(0, new RecentFolder(path, DateTime.UtcNow));
         if (visits.Count > MenuCapacity)
         {
             visits.RemoveAt(MenuCapacity);

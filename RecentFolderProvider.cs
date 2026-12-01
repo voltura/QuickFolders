@@ -5,16 +5,14 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 
+internal readonly record struct RecentFolder(string Path, DateTime SeenAtUtc);
+
 static class RecentFolderProvider
 {
-    public static List<string> GetRecentFolders(int maxCount, List<string> result)
+    public static List<RecentFolder> GetRecentFolders(int maxCount)
     {
-        if (result.Count >= maxCount)
-        {
-            return result;
-        }
-
-        var seen = new HashSet<string>(result, StringComparer.OrdinalIgnoreCase);
+        var result = new List<RecentFolder>(maxCount);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         FileInfo[] files;
 
         try
@@ -26,7 +24,7 @@ static class RecentFolderProvider
             return result;
         }
 
-        Array.Sort(files, (a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
+        Array.Sort(files, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
 
         for (int i = 0; i < files.Length && result.Count < maxCount; i++)
         {
@@ -43,7 +41,7 @@ static class RecentFolderProvider
 
                 if (Path.IsPathFullyQualified(path) && seen.Add(path) && Directory.Exists(path))
                 {
-                    result.Add(path);
+                    result.Add(new RecentFolder(path, files[i].LastWriteTimeUtc));
                 }
             }
             catch

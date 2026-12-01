@@ -6,7 +6,7 @@ Open your five most recent folders from the Windows 11 system tray. Hover over t
 
 ## What's new in v1.1.0.0
 
-- **Recent folders from File Explorer.** Pause in a folder for about three seconds to add it. QuickFolders skips folders you pass through quickly and merges your visits with Windows’ existing Recent shortcuts. QuickFolders keeps live visits in memory until you exit.
+- **Recent folders from File Explorer.** Pause in a folder for about three seconds to add it. QuickFolders keeps those visits in memory until you exit and combines them with Windows’ existing Recent shortcuts, newest first.
 - **Clearer tray menus.** Unused slots say **No recent folder yet**. Larger icons and more space around checkmarks make the menu easier to read at higher Windows scaling.
 - **Setup follows Windows.** The installer opens in your Windows app theme and gives **Start with Windows** a full-size, keyboard-accessible checkbox.
 - **Easier to find in the tray.** QuickFolders attempts to show its icon in the main tray when it first runs from each location.
