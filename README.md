@@ -15,6 +15,10 @@ Open your five most recent folders from the Windows 11 system tray. Hover over t
 
 Run **QuickFolders-Setup.exe**. Choose whether QuickFolders should start when you sign in, then finish setup. Close any running copy using **Menu → Exit** before upgrading or uninstalling. Upgrades keep your QuickFolders settings and preselect your existing startup choice.
 
+![QuickFolders dark installer with the Start with Windows checkbox](docs/images/setup-dark.png)
+
+[View the light installer](docs/images/setup-light.png)
+
 Both downloads include the .NET runtime. The EXEs use a self-signed Voltura AB certificate, so Windows may show a SmartScreen warning. The release includes a SHA-512 checksum file for checking the downloads.
 
 ## Use QuickFolders
