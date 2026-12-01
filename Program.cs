@@ -2,33 +2,17 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.0.1.4")]
-[assembly: AssemblyFileVersion("1.0.1.4")]
-[assembly: AssemblyInformationalVersion("v1.0.1.4")]
-[assembly: AssemblyCompany("Voltura AB")]
-[assembly: AssemblyConfiguration("Release")]
-[assembly: AssemblyCopyright("© 2025 Voltura AB")]
-[assembly: AssemblyDescription("Instantly access your five most recent folders from the system tray.")]
-[assembly: AssemblyProduct("QuickFolders")]
-[assembly: AssemblyTitle("QuickFolders")]
-[assembly: AssemblyMetadata("RepositoryUrl", "https://github.com/voltura/QuickFolders")]
-
 static class Program
 {
-    private static readonly Mutex _Mutex = new Mutex(true, "6E56B35E-17AB-4601-9D7C-52DE524B7A2D");
-
-    [DllImport("user32.dll")]
-    private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiFlag);
+    internal const string InstanceMutexName = "6E56B35E-17AB-4601-9D7C-52DE524B7A2D";
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
-    private static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new IntPtr(-4);
     private static readonly object lockObject = new object();
     private static CustomToolStripDropDownMenu menu;
     private static System.Windows.Forms.Timer mouseCheckTimer;
@@ -45,9 +29,13 @@ static class Program
     private static bool isShowingMenu = false;
     private static bool inAutoClose = false;
     private static readonly FolderMenuItem[] recentFolderItems = new FolderMenuItem[5];
+    private static CustomToolStripMenuItem emptyHistoryHint;
+    private static ToolStripMenuItem settingsMenu;
+    private const string EmptyFolderSlot = "No recent folder yet";
     private static Icon pinkIcon = null;
     private static Icon folderIcon = null;
     private static HotKey hotKey;
+    private static ExplorerFolderHistory explorerHistory;
     private static System.Windows.Forms.Timer hoverTimer;
     private static Point lastHoverPoint;
     private static DateTime hoverStartTime;
@@ -56,27 +44,34 @@ static class Program
     [STAThread]
     static void Main()
     {
-        if (!_Mutex.WaitOne(TimeSpan.Zero, true))
+        using var mutex = new Mutex(false, InstanceMutexName);
+        try
         {
-            return;
+            if (!mutex.WaitOne(TimeSpan.Zero))
+            {
+                return;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // A previous instance exited without releasing the mutex.
         }
 
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
+        ApplicationConfiguration.Initialize();
         ThemeHelpers.Config = Config.Load();
         folderIcon = Icon.ExtractAssociatedIcon(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\explorer.exe"));
         pinkIcon = CreateMarkedIcon(folderIcon);
 
         // create icon
         // -----------
-        icon = new NotifyIcon
+        using var trayComponents = new System.ComponentModel.Container();
+        icon = new NotifyIcon(trayComponents)
         {
             Icon = folderIcon,
             Visible = true,
-            Text = null
+            Text = "QuickFolders"
         };
+        TrayIconVisibilityPromoter.PromoteWhenReady(trayComponents, icon);
 
         // create menu
         // -----------
@@ -97,7 +92,7 @@ static class Program
         // -----------------
 
         // header menu item
-        CustomToolStripMenuItem header = new CustomToolStripMenuItem("QuickFolders by Voltura AB - " + Application.ProductVersion)
+        CustomToolStripMenuItem header = new CustomToolStripMenuItem("QuickFolders by Voltura AB - v" + Application.ProductVersion)
         {
             Image = ThemeHelpers.GetThemeImage("folder"),
             Tag = "folder",
@@ -108,17 +103,23 @@ static class Program
         // add 5 placeholder items for folders
         for (int i = 0; i < 5; i++)
         {
-            recentFolderItems[i] = new FolderMenuItem("Loading...", "")
+            recentFolderItems[i] = new FolderMenuItem(EmptyFolderSlot, "")
             {
                 Image = ThemeHelpers.GetThemeImage((i + 1).ToString()),
-                Tag = (i + 1).ToString()
+                Tag = (i + 1).ToString(),
+                Enabled = false
             };
             recentFolderItems[i].Click += OnRecentFolderItemClick;
             menu.Items.Add(recentFolderItems[i]);
         }
 
-        // add root menu
-        menu.Items.Add(BuildRootMenu());
+        emptyHistoryHint = new CustomToolStripMenuItem("Open a folder in File Explorer to add it here.")
+        {
+            Enabled = false
+        };
+        menu.Items.Add(emptyHistoryHint);
+        settingsMenu = BuildRootMenu();
+        menu.Items.Add(settingsMenu);
 
         WarmUpAllDropDowns(menu.Items);
 
@@ -157,7 +158,10 @@ static class Program
         hotKey = new HotKey(ShowMenu);
 
         // run application
+        using var history = new ExplorerFolderHistory();
+        explorerHistory = history;
         Application.Run(new ApplicationContext());
+        mutex.ReleaseMutex();
     }
 
     private static void OnIconClick(object sender, MouseEventArgs e)
@@ -214,22 +218,22 @@ static class Program
         lock (lockObject)
         {
             isShowingMenu = true;
-            UpdateRecentFolderItems();
-            menu.Font = ThemeHelpers.GetScaledMenuFont();
-            ThemeHelpers.ApplyTheme(menu);
-            
-            menu.Show(TaskbarMenuPositioner.GetMenuPosition(menu.Size, icon, folderIcon, pinkIcon));
-            menu.Focus();
-            menu.Items[1].Select();
-
-            Application.DoEvents();
-
-            if (menu.Handle != IntPtr.Zero)
+            try
             {
+                UpdateRecentFolderItems();
+                Point anchor = TaskbarMenuPositioner.GetMenuAnchor(icon, folderIcon, pinkIcon);
+                menu.PrepareLayout(anchor);
+                ThemeHelpers.ApplyTheme(menu);
+                Size size = menu.GetPreferredSize(Size.Empty);
+                menu.Show(TaskbarMenuPositioner.GetMenuPosition(anchor, size));
+                menu.Focus();
+                (recentFolderItems[0].Enabled ? recentFolderItems[0] : settingsMenu).Select();
                 SetForegroundWindow(menu.Handle);
             }
-
-            isShowingMenu = false;
+            finally
+            {
+                isShowingMenu = false;
+            }
         }
 
         lastInputTime = DateTime.UtcNow;
@@ -246,7 +250,7 @@ static class Program
     {
         ResetAutoClose();
 
-        if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D5)
+        if (e.KeyCode is >= Keys.D1 and <= Keys.D5 or >= Keys.NumPad1 and <= Keys.NumPad5)
         {
             e.IsInputKey = true;
         }
@@ -337,7 +341,7 @@ static class Program
 
     private static void UpdateRecentFolderItems()
     {
-        List<string> recentPaths = RecentFolderProvider.GetRecentFolders(5);
+        IReadOnlyList<string> recentPaths = explorerHistory.GetRecentFolders();
 
         int updated = 0;
 
@@ -354,10 +358,12 @@ static class Program
 
         for (int i = updated; i < 5; i++)
         {
-            recentFolderItems[i].Text = "";
+            recentFolderItems[i].Text = EmptyFolderSlot;
             recentFolderItems[i].FolderPath = "";
             recentFolderItems[i].Enabled = false;
         }
+
+        emptyHistoryHint.Available = updated == 0;
     }
 
     private static CustomToolStripMenuItem BuildRootMenu()
@@ -385,8 +391,10 @@ static class Program
             Image = doStartWithWindows ? null : ThemeHelpers.GetThemeImage("start_with_windows"),
             Checked = doStartWithWindows,
             CheckOnClick = true,
-            Tag = "start_with_windows"
+            Tag = "start_with_windows",
+            ToolTipText = "Windows Startup Apps can still disable automatic launch."
         };
+        menuRoot.DropDown.ShowItemToolTips = true;
 
         CustomToolStripMenuItem folderAction = new CustomToolStripMenuItem("Folder Action...")
         {
@@ -675,7 +683,7 @@ static class Program
     {
         try
         {
-            Process.Start("https://voltura.github.io/QuickFolders");
+            Process.Start(new ProcessStartInfo("https://voltura.github.io/QuickFolders/") { UseShellExecute = true });
         }
         catch
         {
@@ -742,16 +750,17 @@ static class Program
     private static void OnStartWithWindowsCheckedChanged(object sender, EventArgs e)
     {
         ProgramHelpers.StartWithWindows = startWithWindows.Checked;
+        ThemeHelpers.ApplyTheme(menu);
     }
 
     private static void SetTheme(Theme theme)
     {
         ThemeHelpers.Config.AppTheme = theme;
         ThemeHelpers.Config.Save();
-        ThemeHelpers.ApplyTheme(menu);
         systemTheme.Checked = (theme == Theme.System);
         lightTheme.Checked = (theme == Theme.Light);
         darkTheme.Checked = (theme == Theme.Dark);
+        ThemeHelpers.ApplyTheme(menu);
     }
 
     private static void OnDarkThemeClick(object sender, EventArgs e)
@@ -776,6 +785,7 @@ static class Program
         smallFont.Checked = (fontSize == FontSize.Small);
         mediumFont.Checked = (fontSize == FontSize.Medium);
         largeFont.Checked = (fontSize == FontSize.Large);
+        ThemeHelpers.ApplyTheme(menu);
     }
 
     private static void OnSmallFontClick(object sender, EventArgs e)
@@ -873,7 +883,7 @@ static class Program
             }
             else
             {
-                Process.Start(path);
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             }
         }
         catch (Exception ex)

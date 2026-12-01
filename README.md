@@ -1,91 +1,38 @@
 # QuickFolders
 
-Instant access to your most recent folders — right from the system tray.
+Open your five most recent folders from the Windows 11 system tray. Hover over the QuickFolders icon or press **Ctrl+Shift+Space**, then click a folder or press **1–5**.
 
-[View on GitHub](https://github.com/voltura/QuickFolders) · [Browse All Releases](https://github.com/voltura/QuickFolders/releases)
+[Download installer](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders-Setup.exe) · [Download portable EXE](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders.exe) · [Release notes and checksums](https://github.com/voltura/QuickFolders/releases/latest)
 
-QuickFolders is a lightweight Windows 11 tray app that keeps your five most recently used folders just a click away.
-Hover over the tray icon to open them instantly or use the global shortcut (Ctrl+Shift+Space) for quick keyboard navigation.
+## What's new in v1.1.0.0
 
-Perfect for improving workflow and reducing repetitive navigation.
+- **Recent folders from File Explorer.** Pause in a folder for about three seconds to add it. QuickFolders skips folders you pass through quickly and merges your visits with Windows’ existing Recent shortcuts. QuickFolders keeps live visits in memory until you exit.
+- **Clearer tray menus.** Unused slots say **No recent folder yet**. Larger icons and more space around checkmarks make the menu easier to read at higher Windows scaling.
+- **Setup follows Windows.** The installer opens in your Windows app theme and gives **Start with Windows** a full-size, keyboard-accessible checkbox.
+- **Easier to find in the tray.** QuickFolders attempts to show its icon in the main tray when it first runs from each location.
 
-[![Download the latest version](https://img.shields.io/github/v/release/voltura/QuickFolders?label=download%20the%20latest%20release&style=for-the-badge)](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders-Setup.exe)
+## Install on Windows 11
 
-[![Github All Releases](https://img.shields.io/github/downloads/voltura/QuickFolders/total.svg)]()
+Run **QuickFolders-Setup.exe**. Choose whether QuickFolders should start when you sign in, then finish setup. Close any running copy using **Menu → Exit** before upgrading or uninstalling. Upgrades keep your QuickFolders settings and preselect your existing startup choice.
 
----
+Both downloads include the .NET runtime. The EXEs use a self-signed Voltura AB certificate, so Windows may show a SmartScreen warning. The release includes a SHA-512 checksum file for checking the downloads.
 
-## Features
+## Use QuickFolders
 
-- Access your five most recent folders directly from the tray icon.
-- Open folders instantly with a single click.
-- Use the global shortcut (Ctrl+Shift+Space) to open the list of your five most recent folders.
-- Navigate and open folders using keys 1-5, all without needing the mouse.
-- Optionally start with Windows.
-- Define custom folder open actions.
-- Light and dark theme support — automatically follows system theme.
-- Clean and polished menu with icons and adjustable font size.
-- Runs quietly and efficiently in the background.
+- If the tray icon is behind the arrow, enable **QuickFolders** under **Settings → Personalization → Taskbar → Other system tray icons**.
+- Open **Menu** to change the theme, text size, startup choice, or the command used to open folders. Windows can also disable automatic launch under **Settings → Apps → Startup**.
+- If the menu is empty, open a folder such as Downloads in File Explorer and stay there briefly. You can leave Windows’ recent-items setting as it is.
 
----
+## Build from source
 
-## Requirements
+Use the .NET 11 SDK, PowerShell 7.4 or newer, and Inno Setup 7.1.1. Run the following on Windows, with the path to your copy of the Inno Setup compiler.
 
-- Windows 11
+~~~powershell
+pwsh -File .\build.ps1 -InnoSetup 'C:\Path\To\ISCC.exe'
+~~~
 
----
+Completed builds are written to a new folder for the version under **artifacts/release**. To sign a build, pass **-SignTool** with the Windows SDK SignTool path and **-CertificateThumbprint** for a code-signing certificate in the current user's certificate store.
 
-## Screenshots
+## Support
 
-QuickFolders in action:
-
-<img width="1180" alt="QuickFolders v1.0.1.3 Dark Theme" src="https://github.com/user-attachments/assets/49b8730f-3553-483c-889b-b23ba3eeec20" />
-
-<img width="1198" alt="QuickFolders v1.0.1.3 Light Theme" src="https://github.com/user-attachments/assets/7af80bb9-ba22-4f7e-8997-6b9015b923a6" />
-
----
-
-## Installation
-
-### Recommended
-
-- [Download QuickFolders-Setup.exe](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders-Setup.exe) and run it.  
-QuickFolders will start automatically after installation and appear in your system tray.
-
-### Portable version
-
-- [Download QuickFolders.exe](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders.exe) and run it directly — no installation required.
-
----
-
-## SmartScreen warning on first run
-
-The first time you run QuickFolders, Windows may show a SmartScreen warning.
-
-1. Click **More info**.
-2. Click **Run anyway**.
-
----
-
-## Support and donations
-
-QuickFolders is free and open source.  
-If you find it helpful, consider supporting development:
-
-[![Donate](https://img.shields.io/badge/donate_via-paypal_or_card-blue)](https://www.paypal.com/donate?hosted_button_id=7PN65YXN64DBG)  
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/G2G74W5F8)
-
----
-
-## Project status
-
-[![Open issues](https://img.shields.io/github/issues/voltura/QuickFolders)](https://github.com/voltura/QuickFolders/issues)
-[![Website status](https://img.shields.io/website?url=https://voltura.github.io/QuickFolders/)]()
-[![Languages](https://img.shields.io/github/languages/count/voltura/QuickFolders)]()
-[![Top language](https://img.shields.io/github/languages/top/voltura/QuickFolders)]()
-[![Code size](https://img.shields.io/github/languages/code-size/voltura/QuickFolders)]()
-[![Repo forks](https://img.shields.io/github/forks/voltura/QuickFolders)]()
-[![Repo stars](https://img.shields.io/github/stars/voltura/QuickFolders)]()
-![Last commit](https://img.shields.io/github/last-commit/voltura/QuickFolders?color=red)
-
-![Visitors](https://estruyf-github.azurewebsites.net/api/VisitorHit?user=volturaf&repo=QuickFolders&countColorcountColor&countColor=%235690f2)
+[Report an issue](https://github.com/voltura/QuickFolders/issues) · [Support via Ko-fi](https://ko-fi.com/G2G74W5F8) · [Support via PayPal](https://www.paypal.com/donate?hosted_button_id=7PN65YXN64DBG) · [View the source](https://github.com/voltura/QuickFolders)
