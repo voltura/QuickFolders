@@ -1,12 +1,51 @@
 ﻿using Microsoft.Win32;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 public class CustomToolStripDropDownMenu : ToolStripDropDownMenu
 {
+    private const int LogicalIconSize = 24;
+    private const int WmDpiChanged = 0x02E0;
+
+    public CustomToolStripDropDownMenu()
+    {
+        UpdateImageScaling(DeviceDpi);
+    }
+
+    internal void PrepareLayout(Point anchor)
+    {
+        Location = anchor;
+        uint dpi = GetDpiForWindow(Handle);
+        UpdateImageScaling(dpi == 0 ? DeviceDpi : (int)dpi);
+    }
+
+    private void UpdateImageScaling(int dpi)
+    {
+        int size = LogicalIconSize * dpi / 96;
+        Size scaledSize = new Size(size, size);
+        if (ImageScalingSize != scaledSize)
+        {
+            ImageScalingSize = scaledSize;
+        }
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == WmDpiChanged)
+        {
+            UpdateImageScaling(m.WParam.ToInt32() & 0xFFFF);
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
     protected override CreateParams CreateParams
     {
         get
@@ -196,7 +235,7 @@ public static class ThemeHelpers
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
             float dpi = e.Graphics.DpiX;
-            Rectangle rect = GetCenteredSquare(e.ImageRectangle, dpi, 16);
+            Rectangle rect = GetCheckBounds(e.ImageRectangle, dpi);
             Rectangle insetRect = new Rectangle(rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
 
             Color backColor = Color.FromArgb(80, 80, 80);       // background fill
@@ -224,15 +263,6 @@ public static class ThemeHelpers
             Point p3 = new Point(bounds.Right - inset - 1, bounds.Top + inset);
 
             g.DrawLines(pen, new Point[] { p1, p2, p3 });
-        }
-
-        private Rectangle GetCenteredSquare(Rectangle target, float dpi, int baseSize)
-        {
-            int size = (int)(baseSize * dpi / 96f);
-            int x = target.Left + (target.Width - size) / 2;
-            int y = target.Top + (target.Height - size) / 2;
-
-            return new Rectangle(x + (int)(2 * dpi / 96f), y, size, size);
         }
 
         private GraphicsPath CreateRoundedRectangle(Rectangle bounds, int radius)
@@ -345,7 +375,7 @@ public static class ThemeHelpers
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
             float dpi = e.Graphics.DpiX;
-            Rectangle rect = GetCenteredSquare(e.ImageRectangle, dpi, 16);
+            Rectangle rect = GetCheckBounds(e.ImageRectangle, dpi);
             Rectangle insetRect = new Rectangle(rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
 
             Color backColor = Color.White;
@@ -373,15 +403,6 @@ public static class ThemeHelpers
             g.DrawLines(pen, new Point[] { p1, p2, p3 });
         }
 
-        private Rectangle GetCenteredSquare(Rectangle target, float dpi, int baseSize)
-        {
-            int size = (int)(baseSize * dpi / 96f);
-            int x = target.Left + (target.Width - size) / 2;
-            int y = target.Top + (target.Height - size) / 2;
-
-            return new Rectangle(x + 1, y, size, size);
-        }
-
         private GraphicsPath CreateRoundedRectangle(Rectangle bounds, int radius)
         {
             GraphicsPath path = new GraphicsPath();
@@ -407,8 +428,16 @@ public static class ThemeHelpers
 
     public static readonly ToolStripRenderer DarkRenderer = new DarkMenuRenderer();
     public static readonly ToolStripRenderer LightRenderer = new LightMenuRenderer();
+    private static readonly ToolStripRenderer HighContrastRenderer = new ToolStripSystemRenderer();
 
     public static Config Config;
+
+    private static Rectangle GetCheckBounds(Rectangle target, float dpi)
+    {
+        int size = System.Math.Min(System.Math.Min(target.Width, target.Height), (int)(18 * dpi / 96f));
+        return new Rectangle(target.Left + (target.Width - size) / 2,
+            target.Top + (target.Height - size) / 2, size, size);
+    }
 
     public static Theme GetSystemTheme()
     {
@@ -416,7 +445,7 @@ public static class ThemeHelpers
         {
             const string key = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
-            RegistryKey personalizeKey = Registry.CurrentUser.OpenSubKey(key);
+            using RegistryKey personalizeKey = Registry.CurrentUser.OpenSubKey(key);
             if (personalizeKey != null)
             {
                 object value = personalizeKey.GetValue("AppsUseLightTheme");
@@ -428,7 +457,6 @@ public static class ThemeHelpers
                     return lightTheme == 0 ? Theme.Dark : Theme.Light;
                 }
 
-                personalizeKey.Close();
             }
         }
         catch
@@ -440,58 +468,36 @@ public static class ThemeHelpers
 
     public static void ApplyTheme(CustomToolStripDropDownMenu menu)
     {
-        string suffix = Config.AppTheme == Theme.Dark ? "_dark" : "";
-        Theme realSystemTheme = Config.AppTheme == Theme.Dark ? Theme.Dark : Theme.Light;
-
-        if (Config.AppTheme == Theme.System)
-        {
-            realSystemTheme = GetSystemTheme();
-        }
-
+        Theme realSystemTheme = Config.AppTheme == Theme.System ? GetSystemTheme() : Config.AppTheme;
         menu.Font = GetScaledMenuFont();
-        menu.Renderer = realSystemTheme == Theme.Dark ? DarkRenderer : LightRenderer;
+        ApplyTheme(menu, realSystemTheme, menu.ImageScalingSize);
+    }
+
+    private static void ApplyTheme(CustomToolStripDropDownMenu menu, Theme theme, Size imageSize)
+    {
+        bool dark = theme == Theme.Dark;
+        bool highContrast = SystemInformation.HighContrast;
+        menu.Renderer = highContrast ? HighContrastRenderer : dark ? DarkRenderer : LightRenderer;
+        menu.ImageScalingSize = imageSize;
 
         foreach (ToolStripItem item in menu.Items)
         {
-            ApplyThemeToMenuItem(item, suffix, realSystemTheme);
-        }
-    }
-
-    public static void ApplyThemeToMenuItem(ToolStripItem item, string suffix, Theme realSystemTheme)
-    {
-        CustomToolStripMenuItem menuItem = item as CustomToolStripMenuItem;
-
-        if (menuItem != null)
-        {
-            if (menuItem.Tag != null)
+            if (item is not CustomToolStripMenuItem menuItem)
             {
-                string baseName = menuItem.Tag.ToString();
-                menuItem.Image = (menuItem.Checked) ? null : GetThemeImage(baseName, suffix);
+                continue;
             }
 
-            if (realSystemTheme == Theme.Dark)
+            if (menuItem.Tag is string name)
             {
-                menuItem.BackColor = Color.FromArgb(32, 32, 32);
-                menuItem.ForeColor = Color.Gainsboro;
+                menuItem.Image = menuItem.Checked ? null : GetThemeImage(name, dark ? "_dark" : "");
             }
-            else if (realSystemTheme == Theme.Light)
-            {
-                menuItem.BackColor = Color.WhiteSmoke;
-                menuItem.ForeColor = Color.Black;
-            }
-            else
-            {
-                menuItem.BackColor = SystemColors.Menu;
-                menuItem.ForeColor = SystemColors.MenuText;
-            }
-
+            menuItem.ForeColor = highContrast ? SystemColors.MenuText : dark ? Color.Gainsboro : Color.Black;
             menuItem.ImageScaling = ToolStripItemImageScaling.SizeToFit;
             menuItem.TextImageRelation = TextImageRelation.ImageBeforeText;
             menuItem.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
-
-            foreach (ToolStripItem subItem in menuItem.DropDownItems)
+            if (menuItem.HasDropDownItems && menuItem.DropDown is CustomToolStripDropDownMenu dropDown)
             {
-                ApplyThemeToMenuItem(subItem, suffix, realSystemTheme);
+                ApplyTheme(dropDown, theme, imageSize);
             }
         }
     }
@@ -533,14 +539,15 @@ public static class ThemeHelpers
 
             string resourceName = "QuickFolders.Resources." + key + ".png";
 
-            Stream stream = typeof(Program).Assembly.GetManifestResourceStream(resourceName);
+            using Stream stream = typeof(Program).Assembly.GetManifestResourceStream(resourceName);
 
             if (stream == null)
             {
                 return null;
             }
 
-            Image img = Image.FromStream(stream);
+            using Image source = Image.FromStream(stream);
+            Image img = new Bitmap(source);
             _imageCache[key] = img;
 
             return img;

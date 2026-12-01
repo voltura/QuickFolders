@@ -1,10 +1,10 @@
 ﻿sealed class FolderMenuItem : CustomToolStripMenuItem
 {
-    private string _folderPath;
-    public string FolderPath { get { return _folderPath; } set { _folderPath = value; } }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string FolderPath { get; set; }
 
     public FolderMenuItem(string text, string folderPath) : base(text)
     {
-        _folderPath = folderPath;
+        FolderPath = folderPath;
     }
 }

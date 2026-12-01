@@ -15,39 +15,41 @@ static class TaskbarMenuPositioner
         Bottom
     }
 
-    public static Point GetMenuPosition(Size menuSize, NotifyIcon icon, Icon folderIcon, Icon pinkIcon)
+    public static Point GetMenuAnchor(NotifyIcon icon, Icon folderIcon, Icon pinkIcon)
     {
         Point position = Cursor.Position;
-        icon.Icon = pinkIcon;
-        WaitWithDoEvents(100);
-        Rectangle? trayIconAreaBounds = GetTrayIconAreaBounds();
-
-        using (Bitmap bmp = CaptureTrayIconArea(trayIconAreaBounds))
+        if (GetTrayIconAreaBounds() is Rectangle bounds && bounds.Width > 0 && bounds.Height > 0)
         {
-            icon.Icon = folderIcon;
-            Point? center = FindBoundingBoxCenter(bmp);
-
-            if (center.HasValue)
+            try
             {
-                Rectangle trayBounds = GetTrayIconAreaBounds().Value;
-                Point screenPos = new Point(trayBounds.Left + center.Value.X, trayBounds.Top + center.Value.Y);
-                position.X = screenPos.X;
+                icon.Icon = pinkIcon;
+                WaitWithDoEvents(100);
+                using Bitmap bitmap = CaptureTrayIconArea(bounds);
+                if (FindBoundingBoxCenter(bitmap) is Point center)
+                {
+                    position = new Point(bounds.Left + center.X, bounds.Top + center.Y);
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // The Explorer window or display may have changed during the capture.
+            }
+            finally
+            {
+                icon.Icon = folderIcon;
             }
         }
-        if (position.X < trayIconAreaBounds.Value.Left)
-        {
-            position.X = trayIconAreaBounds.Value.Left + 16;
-        }
 
-        if (position.X > trayIconAreaBounds.Value.Right)
-        {
-            position.X = trayIconAreaBounds.Value.Right - menuSize.Width;
-        }
+        return position;
+    }
 
+    public static Point GetMenuPosition(Point position, Size menuSize)
+    {
+        Screen screen = Screen.FromPoint(position);
         TaskbarPosition taskbarPos;
         Rectangle taskbarRect;
 
-        if (GetTaskbarPosition(out taskbarPos, out taskbarRect))
+        if (GetTaskbarPosition(out taskbarPos, out taskbarRect) && screen.Bounds.IntersectsWith(taskbarRect))
         {
             if (taskbarPos == TaskbarPosition.Bottom)
             {
@@ -67,7 +69,7 @@ static class TaskbarMenuPositioner
             }
         }
 
-        Rectangle screenBounds = Screen.FromPoint(position).WorkingArea;
+        Rectangle screenBounds = screen.WorkingArea;
 
         if (position.X + menuSize.Width > screenBounds.Right)
         {
@@ -94,9 +96,9 @@ static class TaskbarMenuPositioner
 
     private static void WaitWithDoEvents(int milliseconds)
     {
-        var end = Environment.TickCount + milliseconds;
+        long end = Environment.TickCount64 + milliseconds;
 
-        while (Environment.TickCount < end)
+        while (Environment.TickCount64 < end)
         {
             Application.DoEvents();
         }
@@ -176,22 +178,20 @@ static class TaskbarMenuPositioner
         return true;
     }
 
-    public static Bitmap CaptureTrayIconArea(Rectangle? trayBounds)
+    private static Bitmap CaptureTrayIconArea(Rectangle bounds)
     {
-        if (!trayBounds.HasValue)
-        {
-            return null;
-        }
-
-        Rectangle bounds = trayBounds.Value;
         Bitmap bitmap = new Bitmap(bounds.Width, bounds.Height);
-
-        using (Graphics g = Graphics.FromImage(bitmap))
+        try
         {
-            g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            using Graphics graphics = Graphics.FromImage(bitmap);
+            graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            return bitmap;
         }
-
-        return bitmap;
+        catch
+        {
+            bitmap.Dispose();
+            throw;
+        }
     }
 
     public static Rectangle? GetTrayIconAreaBounds()
@@ -255,4 +255,5 @@ static class TaskbarMenuPositioner
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
 }

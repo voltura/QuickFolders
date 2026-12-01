@@ -2,13 +2,17 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+
+internal readonly record struct RecentFolder(string Path, DateTime SeenAtUtc);
 
 static class RecentFolderProvider
 {
-    public static List<string> GetRecentFolders(int maxCount)
+    public static List<RecentFolder> GetRecentFolders(int maxCount)
     {
-        var result = new List<string>();
+        var result = new List<RecentFolder>(maxCount);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         FileInfo[] files;
 
         try
@@ -20,26 +24,24 @@ static class RecentFolderProvider
             return result;
         }
 
-        Array.Sort(files, (a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
+        Array.Sort(files, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
 
         for (int i = 0; i < files.Length && result.Count < maxCount; i++)
         {
             IShellLink link = null;
-            IPersistFile persist = null;
 
             try
             {
                 link = (IShellLink)new ShellLink();
-                persist = (IPersistFile)link;
-                persist.Load(files[i].FullName, 0);
+                ((IPersistFile)link).Load(files[i].FullName, 0);
 
                 StringBuilder target = new StringBuilder(260);
                 link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
-                string path = target.ToString();
+                string path = Path.TrimEndingDirectorySeparator(target.ToString());
 
-                if (!string.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path) && Directory.Exists(path))
+                if (Path.IsPathFullyQualified(path) && seen.Add(path) && Directory.Exists(path))
                 {
-                    result.Add(path);
+                    result.Add(new RecentFolder(path, files[i].LastWriteTimeUtc));
                 }
             }
             catch
@@ -47,11 +49,6 @@ static class RecentFolderProvider
             }
             finally
             {
-                if (persist != null)
-                {
-                    Marshal.ReleaseComObject(persist);
-                }
-
                 if (link != null)
                 {
                     Marshal.ReleaseComObject(link);
@@ -73,7 +70,7 @@ static class RecentFolderProvider
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellLink
     {
-        void GetPath([Out] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, uint fFlags);
         void GetIDList(out IntPtr ppidl);
         void SetIDList(IntPtr pidl);
         void GetDescription([Out] StringBuilder pszName, int cchMaxName);
@@ -93,16 +90,4 @@ static class RecentFolderProvider
         void SetPath(string pszFile);
     }
 
-    [ComImport]
-    [Guid("0000010b-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPersistFile
-    {
-        void GetClassID(out Guid pClassID);
-        void IsDirty();
-        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
-        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, bool fRemember);
-        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
-        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
-    }
 }
