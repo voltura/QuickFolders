@@ -4,11 +4,79 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using Microsoft.CSharp.RuntimeBinder;
 
 internal readonly record struct RecentFolder(string Path, DateTime SeenAtUtc);
 
 static class RecentFolderProvider
 {
+    private const string QuickAccessNamespace = "shell:::{679F85CB-0220-4080-B29B-5540CC05AAB6}";
+    private static readonly Type ShellApplication = Type.GetTypeFromProgID("Shell.Application");
+
+    public static string[] GetQuickAccessFolders(int maxCount)
+    {
+        if (ShellApplication == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var result = new List<string>(maxCount);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        object shell = null;
+        object folder = null;
+        object items = null;
+
+        try
+        {
+            shell = Activator.CreateInstance(ShellApplication);
+            folder = ((dynamic)shell).NameSpace(QuickAccessNamespace);
+            if (folder == null)
+            {
+                return Array.Empty<string>();
+            }
+
+            items = ((dynamic)folder).Items();
+            int count = ((dynamic)items).Count;
+            for (int i = 0; i < count && result.Count < maxCount; i++)
+            {
+                object item = null;
+                try
+                {
+                    item = ((dynamic)items).Item(i);
+                    if (item != null && (bool)((dynamic)item).IsFolder &&
+                        ((dynamic)item).Path is string path && Path.IsPathFullyQualified(path))
+                    {
+                        path = Path.TrimEndingDirectorySeparator(path);
+                        if (seen.Add(path) && Directory.Exists(path))
+                        {
+                            result.Add(path);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is COMException or RuntimeBinderException)
+                {
+                    // This Quick access entry may have changed during enumeration.
+                }
+                finally
+                {
+                    if (item != null) Marshal.ReleaseComObject(item);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or RuntimeBinderException)
+        {
+            // Quick access may not be ready yet when Windows signs in.
+        }
+        finally
+        {
+            if (items != null) Marshal.ReleaseComObject(items);
+            if (folder != null) Marshal.ReleaseComObject(folder);
+            if (shell != null) Marshal.ReleaseComObject(shell);
+        }
+
+        return result.ToArray();
+    }
+
     public static List<RecentFolder> GetRecentFolders(int maxCount)
     {
         var result = new List<RecentFolder>(maxCount);

@@ -4,9 +4,9 @@ Open your five most recent folders from the Windows 11 system tray. Hover over t
 
 [Download installer](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders-Setup.exe) · [Download portable EXE](https://github.com/voltura/QuickFolders/releases/latest/download/QuickFolders.exe) · [Release notes and checksums](https://github.com/voltura/QuickFolders/releases/latest)
 
-## What's new in v1.1.0.0
+## What's new in v1.1.0.1
 
-- **Recent folders from File Explorer.** Pause in a folder for about three seconds to add it. QuickFolders keeps those visits in memory until you exit and combines them with Windows’ existing Recent shortcuts, newest first.
+- **Recent folders survive restarts.** Pause in a folder for about three seconds to add it. QuickFolders saves those visits locally and combines them with Windows’ Recent shortcuts, newest first. If both histories are empty, the menu shows folders from Explorer’s Quick access.
 - **Clearer tray menus.** Unused slots say **No recent folder yet**. Larger icons and more space around checkmarks make the menu easier to read at higher Windows scaling.
 - **Setup follows Windows.** The installer opens in your Windows app theme and gives **Start with Windows** a full-size, keyboard-accessible checkbox.
 - **Easier to find in the tray.** QuickFolders attempts to show its icon in the main tray when it first runs from each location.

@@ -59,6 +59,8 @@ static class Program
 
         ApplicationConfiguration.Initialize();
         ThemeHelpers.Config = Config.Load();
+        using var history = new ExplorerFolderHistory();
+        explorerHistory = history;
         folderIcon = Icon.ExtractAssociatedIcon(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\explorer.exe"));
         pinkIcon = CreateMarkedIcon(folderIcon);
 
@@ -158,10 +160,7 @@ static class Program
         hotKey = new HotKey(ShowMenu);
 
         // run application
-        using var history = new ExplorerFolderHistory();
-        explorerHistory = history;
         Application.Run(new ApplicationContext());
-        mutex.ReleaseMutex();
     }
 
     private static void OnIconClick(object sender, MouseEventArgs e)

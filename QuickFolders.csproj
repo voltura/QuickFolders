@@ -8,7 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
-    <Version>1.1.0.0</Version>
+    <Version>1.1.0.1</Version>
     <AssemblyName>QuickFolders</AssemblyName>
     <Product>QuickFolders</Product>
     <Company>Voltura AB</Company>

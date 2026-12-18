@@ -54,6 +54,7 @@ const
   RunKey = '{#RegistryKey}';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\QuickFolders';
   ConfigFile = '{userappdata}\QuickFolders\QuickFolders.config';
+  HistoryFile = '{localappdata}\QuickFolders\RecentFolders.json';
   StartParameter = '/STARTWITHWINDOWS=';
 
 var
@@ -117,10 +118,12 @@ begin
     ((CompareText(StartupCommand, AppPath) = 0) or (CompareText(StartupCommand, '"' + AppPath + '"') = 0)) then
     RegDeleteValue(HKCU, RunKey, 'QuickFolders');
 
-  if not UninstallSilent and FileExists(ExpandConstant(ConfigFile)) and
-    (MsgBox('Do you also want to remove QuickFolders settings?', mbConfirmation, MB_YESNO) = IDYES) then
+  if not UninstallSilent and (FileExists(ExpandConstant(ConfigFile)) or FileExists(ExpandConstant(HistoryFile))) and
+    (MsgBox('Do you also want to remove QuickFolders settings and recent folder history?', mbConfirmation, MB_YESNO) = IDYES) then
   begin
     DeleteFile(ExpandConstant(ConfigFile));
+    DeleteFile(ExpandConstant(HistoryFile));
+    DeleteFile(ExpandConstant(HistoryFile) + '.tmp');
     RemoveDir(ExpandConstant('{userappdata}\QuickFolders'));
     RegDeleteValue(HKCU, 'Software\QuickFolders\TrayPromotion', AppPath);
   end;

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using Microsoft.CSharp.RuntimeBinder;
 
@@ -16,12 +17,14 @@ internal sealed class ExplorerFolderHistory : IDisposable
     private static readonly Type ShellWindows = Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"));
     private static readonly Guid TopLevelBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
     private static readonly Guid ShellBrowser = typeof(IShellBrowser).GUID;
+    private static readonly string HistoryPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickFolders", "RecentFolders.json");
 
-    private readonly List<RecentFolder> visits = new List<RecentFolder>(MenuCapacity);
+    private readonly List<RecentFolder> visits;
     private readonly StringBuilder className = new StringBuilder(32);
     private volatile string[] snapshot = Array.Empty<string>();
     private volatile bool stopping;
-    private int refreshRequested = 1;
+    private int refreshRequested;
     private string pendingPath;
     private long pendingSince;
     private long lastObservation;
@@ -29,6 +32,8 @@ internal sealed class ExplorerFolderHistory : IDisposable
 
     public ExplorerFolderHistory()
     {
+        visits = LoadVisits();
+        RefreshSnapshot();
         var thread = new Thread(PollFolders) { IsBackground = true, Name = "QuickFolders history" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -85,13 +90,47 @@ internal sealed class ExplorerFolderHistory : IDisposable
 
     private void RefreshSnapshot()
     {
-        snapshot = visits.Where(visit => Directory.Exists(visit.Path))
+        string[] recent = visits.Where(visit => Directory.Exists(visit.Path))
             .Concat(RecentFolderProvider.GetRecentFolders(MenuCapacity))
             .OrderByDescending(folder => folder.SeenAtUtc)
             .Select(folder => folder.Path)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MenuCapacity)
             .ToArray();
+
+        snapshot = recent.Length > 0 ? recent : RecentFolderProvider.GetQuickAccessFolders(MenuCapacity);
+    }
+
+    private static List<RecentFolder> LoadVisits()
+    {
+        try
+        {
+            return (JsonSerializer.Deserialize<RecentFolder[]>(File.ReadAllText(HistoryPath)) ?? Array.Empty<RecentFolder>())
+                .Where(visit => visit.Path != null && Path.IsPathFullyQualified(visit.Path))
+                .OrderByDescending(visit => visit.SeenAtUtc)
+                .DistinctBy(visit => visit.Path, StringComparer.OrdinalIgnoreCase)
+                .Take(MenuCapacity)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new List<RecentFolder>(MenuCapacity);
+        }
+    }
+
+    private void SaveVisits()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(HistoryPath));
+            string stagingPath = HistoryPath + ".tmp";
+            File.WriteAllText(stagingPath, JsonSerializer.Serialize(visits));
+            File.Move(stagingPath, HistoryPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The current session can still use the in-memory history.
+        }
     }
 
     private bool Observe()
@@ -120,6 +159,7 @@ internal sealed class ExplorerFolderHistory : IDisposable
             visits.RemoveAt(MenuCapacity);
         }
 
+        SaveVisits();
         return true;
     }
 
